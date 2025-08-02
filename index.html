@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Daily Time Block Tracker-Alok</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f4f4f9;
+      margin: 0;
+      padding: 20px;
+    }
+    h1, h2 {
+      text-align: center;
+      color: #333;
+    }
+    .controls, .summary, .report {
+      text-align: center;
+      margin-top: 20px;
+    }
+    input[type="date"] {
+      padding: 6px;
+      font-size: 16px;
+    }
+    button {
+      padding: 8px 12px;
+      font-size: 14px;
+      margin: 5px;
+      cursor: pointer;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 20px;
+      font-size: 14px;
+    }
+    th, td {
+      padding: 8px;
+      border: 1px solid #ccc;
+      text-align: center;
+    }
+    th {
+      background-color: #007BFF;
+      color: white;
+    }
+    input[type="text"] {
+      width: 100%;
+      padding: 4px;
+      font-size: 14px;
+    }
+    .status-checkbox {
+      transform: scale(1.2);
+    }
+
+    /* 📱 Responsive layout */
+    @media (max-width: 768px) {
+      table, thead, tbody, th, td, tr {
+        display: block;
+      }
+      th {
+        position: sticky;
+        top: 0;
+      }
+      td {
+        margin-bottom: 10px;
+        border: none;
+        border-bottom: 1px solid #ccc;
+      }
+      td::before {
+        content: attr(data-label);
+        font-weight: bold;
+        display: block;
+        margin-bottom: 5px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <h1>Daily Time Block Tracker - Alok Yadav</h1>
+
+  <div class="controls">
+    <label for="entryDate"><strong>Select Date:</strong></label>
+    <input type="date" id="entryDate" />
+    <button onclick="saveEntry()">💾 Save Entry</button>
+    <button onclick="exportCSV()">📤 Export CSV</button>
+  </div>
+
+  <table id="timeBlockTable">
+    <thead>
+      <tr>
+        <th>Time</th>
+        <th>Task</th>
+        <th>Category</th>
+        <th>Status</th>
+        <th>Remarks</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+  <div class="summary">
+    <strong>Completion:</strong> <span id="completionPercent">0%</span>
+  </div>
+
+  <div class="report">
+    <h2>Daily & Monthly Report</h2>
+    <pre id="reportBox"></pre>
+  </div>
+
+  <audio id="alarmSound" src="https://actions.google.com/sounds/v1/alarms/beep_short.ogg" preload="auto"></audio>
+
+  <script>
+    const data = [
+      {"Time":"5:00 – 5:30 AM","Task":"Wake & Water + Stretch","Category":"Health"},
+      {"Time":"5:30 – 6:15 AM","Task":"Yoga / Walk","Category":"Health"},
+      {"Time":"6:15 – 7:00 AM","Task":"English Practice / Reading","Category":"Learning"},
+      {"Time":"7:00 – 9:00 AM","Task":"Household Work","Category":"Personal"},
+      {"Time":"9:00 – 9:30 AM","Task":"Breakfast + Ready","Category":"Health"},
+      {"Time":"9:30 – 1:00 PM","Task":"Business Deep Work","Category":"Business"},
+      {"Time":"1:00 – 2:00 PM","Task":"Lunch + Nap","Category":"Health"},
+      {"Time":"2:00 – 4:30 PM","Task":"Project Work / Learning","Category":"Business + Learning"},
+      {"Time":"4:30 – 5:00 PM","Task":"Walk / Tea Break","Category":"Health"},
+      {"Time":"5:00 – 6:00 PM","Task":"Execution + Follow-up","Category":"Business"},
+      {"Time":"6:00 – 7:00 PM","Task":"Online Learning","Category":"Learning"},
+      {"Time":"7:00 – 8:00 PM","Task":"Dinner + Family Time","Category":"Personal"},
+      {"Time":"8:00 – 9:00 PM","Task":"Journal + Review","Category":"Learning"},
+      {"Time":"9:00 – 10:00 PM","Task":"Wind Down + Screen Off","Category":"Health"}
+    ];
+
+    const tbody = document.querySelector("#timeBlockTable tbody");
+    const completionSpan = document.getElementById("completionPercent");
+    const reportBox = document.getElementById("reportBox");
+    const alarmAudio = document.getElementById("alarmSound");
+    let alarmTriggered = new Set();
+    let checkboxes = [];
+    let remarksInputs = [];
+
+    function renderTable() {
+      tbody.innerHTML = "";
+      data.forEach((item, index) => {
+        const row = document.createElement("tr");
+        row.innerHTML = `
+          <td data-label="Time">${item.Time}</td>
+          <td data-label="Task">${item.Task}</td>
+          <td data-label="Category">${item.Category}</td>
+          <td data-label="Status">
+            <input type="checkbox" class="status-checkbox" data-index="${index}" onchange="updateCompletion()">
+          </td>
+          <td data-label="Remarks">
+            <input type="text" class="remarks-input" data-index="${index}" placeholder="Add note...">
+          </td>
+        `;
+        tbody.appendChild(row);
+      });
+      checkboxes = document.querySelectorAll(".status-checkbox");
+      remarksInputs = document.querySelectorAll(".remarks-input");
+    }
+
+    function updateCompletion() {
+      const completed = Array.from(checkboxes).filter(c => c.checked).length;
+      const percent = Math.round((completed / checkboxes.length) * 100);
+      completionSpan.textContent = percent + "%";
+    }
+
+    function saveEntry() {
+      const date = document.getElementById("entryDate").value;
+      if (!date) {
+        alert("Please select a date.");
+        return;
+      }
+
+      const entries = data.map((item, index) => ({
+        time: item.Time,
+        task: item.Task,
+        category: item.Category,
+        completed: checkboxes[index].checked,
+        remark: remarksInputs[index].value
+      }));
+
+      const percent = Math.round((entries.filter(e => e.completed).length / entries.length) * 100);
+      const log = JSON.parse(localStorage.getItem("timeTrackerLog") || "[]");
+      log.push({ date, percent, entries });
+      localStorage.setItem("timeTrackerLog", JSON.stringify(log));
+
+      alert("Entry saved for " + date);
+      generateReport();
+    }
+
+    function generateReport() {
+      const log = JSON.parse(localStorage.getItem("timeTrackerLog") || "[]");
+      let dailyReport = "Daily Entries:\n";
+      let monthlyMap = {};
+
+      log.forEach(entry => {
+        dailyReport += `\n${entry.date}: ${entry.percent}%`;
+        const month = entry.date.slice(0, 7);
+        if (!monthlyMap[month]) monthlyMap[month] = [];
+        monthlyMap[month].push(entry.percent);
+      });
+
+      let monthlyReport = "\n\nMonthly Averages:\n";
+      for (let month in monthlyMap) {
+        const avg = Math.round(monthlyMap[month].reduce((a, b) => a + b, 0) / monthlyMap[month].length);
+        monthlyReport += `${month}: ${avg}%\n`;
+      }
+
+      reportBox.textContent = dailyReport + monthlyReport;
+    }
+
+    function playAlarm() {
+      alarmAudio.currentTime = 0;
+      alarmAudio.play().catch(err => console.log("Audio Error:", err));
+    }
+
+    function getStartTime(timeString) {
+      const timePart = timeString.split("–")[0].trim();
+      const date = new Date();
+      const [time, modifier] = timePart.split(" ");
+      let [hours, minutes] = time.split(":").map(Number);
+      if (modifier === "PM" && hours < 12) hours += 12;
+      if (modifier === "AM" && hours === 12) hours = 0;
+      date.setHours(hours, minutes, 0, 0);
+      return date;
+    }
+
+    function scheduleAlarms() {
+      setInterval(() => {
+        const now = new Date();
+        data.forEach((item, index) => {
+          const taskTime = getStartTime(item.Time);
+          const diff = Math.abs(now - taskTime);
+          if (diff < 30000 && !alarmTriggered.has(index)) {
+            playAlarm();
+            alarmTriggered.add(index);
+            console.log("🔔 Alarm: " + item.Task);
+          }
+        });
+      }, 30000);
+    }
+
+    function setTodayDate() {
+      const today = new Date();
+      const yyyy = today.getFullYear();
+      const mm = String(today.getMonth() + 1).padStart(2, '0');
+      const dd = String(today.getDate()).padStart(2, '0');
+      document.getElementById("entryDate").value = `${yyyy}-${mm}-${dd}`;
+    }
+
+    function exportCSV() {
+      const log = JSON.parse(localStorage.getItem("timeTrackerLog") || "[]");
+      if (log.length === 0) {
+        alert("No entries to export.");
+        return;
+      }
+
+      let csv = "Date,Time,Task,Category,Completed,Remarks\n";
+      log.forEach(entry => {
+        entry.entries.forEach(task => {
+          csv += `${entry.date},"${task.time}","${task.task}","${task.category}",${task.completed ? "Yes" : "No"},"${task.remark}"\n`;
+        });
+      });
+
+      const blob = new Blob([csv], { type: "text/csv" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "time_tracker_log.csv";
+      a.click();
+    }
+
+    renderTable();
+    generateReport();
+    setTodayDate();
+    scheduleAlarms();
+  </script>
+</body>
+</html>
